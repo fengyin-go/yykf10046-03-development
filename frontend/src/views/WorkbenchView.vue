@@ -6,6 +6,24 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <button
+          v-if="props.moduleKey === 'entity'"
+          class="btn"
+          type="button"
+          data-testid="goto-masking"
+          @click="router.push('/masking')"
+        >
+          遮蔽试算（核对实体对归因分数影响）
+        </button>
+        <button
+          v-if="props.moduleKey === 'prediction'"
+          class="btn"
+          type="button"
+          data-testid="goto-masking-compare"
+          @click="router.push('/masking')"
+        >
+          遮蔽对照视图
+        </button>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -95,6 +113,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import {
   createEntry,
@@ -106,6 +125,7 @@ import {
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
+const router = useRouter()
 const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)

@@ -11,16 +11,46 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/masking/               遮蔽试算工作台（凭单/收件簿/复核）
 │   ├── src/data/modules.ts              18个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/masking.py   遮蔽试算专用接口（关联核对/复核/补算）
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/masking.py  遮蔽复算凭单状态流转
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/store.py          内存数据仓库（SQLite 持久化）与示例数据
+│   └── tests/                遮蔽试算服务层与 HTTP 集成测试
 ├── .gitignore
 └── docker-compose.yml
+```
+
+## 遮蔽试算
+
+质检员在「实体提取」页选中案例里的一个实体出现位置（同段文本出现多次时按出现序号区分），
+系统生成**遮蔽复算凭单**，把遮蔽请求交给模型服务并在「模型收件簿」留痕，用遮蔽前后两次
+预测核对该实体对归因分数的影响。
+
+关键规则（状态流转全部位于 `app/services/masking.py`）：
+
+- **位置随评分原文固化**：凭单创建时锁定案例原文快照与遮蔽区间（含原词），之后提取人员
+  更正当前提取位置只改实体提取表，不回写凭单锁定位置，复核也不能悄悄换成当前位置的凭单。
+- **回执关联核对**：模型晚到回执必须与原申请的请求编号、凭单、案例原文、遮蔽片段全部一致
+  才写入；任一不符（含模型端未收件、新位置回执混搭）一律拒绝并把凭单置为「留待补算」。
+- **两份材料齐全前不可采用**：原预测（类别+分数）与遮蔽预测都在，凭单才可供归因复核；
+  人工复核可先领取凭证，但材料未齐或留待补算期间不能交回办理记录，须补齐依据（补算）后才能办。
+- **试算不回写预测表**：原预测类别与分数原样保留，可通过 `/api/masking/predictions/{case_no}`
+  核对其未因试算改变。
+- 预测详情页的「遮蔽对照视图」展示试算前后分值、实际选中位置、收件簿与完整流转轨迹。
+
+测试（无需额外依赖，用独立临时库，不污染开发数据）：
+
+```bash
+cd backend
+.venv/bin/python -P tests/test_masking_e2e.py    # 服务层 65 项场景断言
+.venv/bin/python -P tests/test_masking_http.py   # HTTP 集成（需先起服务）
 ```
 
 ## 启动
